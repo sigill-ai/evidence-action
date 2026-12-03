@@ -13,7 +13,7 @@ inputs:
     description: "'timestamp' (RFC 3161 .tsr) or 'seal' (detached CAdES .p7s with the timestamp embedded)."
     default: timestamp
   certificate:
-    description: "Seal certificate ID (Sigill → Settings → Seal certificates → Copy ID). Empty = your organisation's only certificate, or the Sigill Platform Seal when you have none."
+    description: "Seal certificate ID (Sigill → Settings → Seal certificates → Copy ID). Empty = the Sigill Platform Seal. Your organisation's own certificate seals only when named here, and needs a signing rule for this workflow."
     default: ''
   pqc:
     description: "Seals only: post-quantum hybrid — an ML-DSA-87 signature strengthens the classic seal."
