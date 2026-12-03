@@ -71,13 +71,14 @@ Each asset ships with its `.p7s` on the release. Anyone can verify it at [sigill
 | `certificate` | your only certificate, else the Sigill Platform Seal | Seal certificate ID. |
 | `pqc` | `false` | Seals: post-quantum hybrid — an ML-DSA-87 signature strengthens the classic seal, so it stays trustworthy once quantum computers can break classic signatures. |
 | `qualified` | `false` | Qualified timestamp (eIDAS) — for seals, the one embedded in the seal. If Sigill cannot return a qualified timestamp the step fails and writes no evidence file, so a release is never shipped with less than you asked for. Business and Scale plans, or trial credits. |
+| `run-identity` | `false` | Seals: sign this run's identity into the seal — repository (name and GitHub's numeric id), workflow file and ref, commit, trigger, run and the job's environment — so a verifier that holds only the seal can require that it came from this workflow. The values come from the identity token GitHub signs for the run, not from the workflow. The seal then names your repository to whoever receives it, which is why it is off by default. If Sigill does not put the identity in, the step fails and writes no evidence file. |
 | `attach-to-release` | `false` | Upload the evidence files to this run's release. Needs `contents: write`. |
 
 ## Outputs
 
 | Output | |
 |---|---|
-| `evidence` | JSON array: `file`, `sha256`, `evidenceFile`, `evidenceId`, `url`, `certificateId`, `pqc`, `qualified`. |
+| `evidence` | JSON array: `file`, `sha256`, `evidenceFile`, `evidenceId`, `url`, `certificateId`, `pqc`, `qualified`, `runIdentity`. |
 | `evidence-files` | The written `.tsr`/`.p7s` paths, one per line. |
 
 The job summary lists every file with a link to its evidence in Sigill.
