@@ -138,3 +138,28 @@ test('qualified: requested explicitly, and the step fails closed when it is not 
   assert.equal('qualified' in api.calls.at(-1).body, false);
   assert.equal(plain.qualified, false);
 });
+
+test('run-identity: requested explicitly, and the step fails closed when the seal comes back without it', async () => {
+  let answers = 'true';
+  const api = fakeApi({
+    '/api/ci/github/token': () => json(200, { accessToken: 't' }),
+    '/seal/sign-hash': () => new Response(Buffer.from('p7s'), {
+      status: 200, headers: { 'X-Seal-Operation-Id': 'op-1', ...(answers ? { 'X-Seal-Run-Identity': answers } : {}) },
+    }),
+  });
+  const c = new SigillClient({ apiUrl: 'https://x', getIdToken: async () => 'o', fetch: api.fetch });
+
+  const s = await c.seal({ sha256: 'aa', label: 'image.manifest.json', runIdentity: true });
+  assert.equal(api.calls.at(-1).body.runIdentity, true);
+  assert.equal(s.runIdentity, true);
+
+  // An API that says it did not, and an older API that does not know the field and says nothing.
+  for (answers of ['false', null])
+    await assert.rejects(c.seal({ sha256: 'aa', label: 'image.manifest.json', runIdentity: true }),
+      e => e.code === 'no_run_identity' && /image\.manifest\.json/.test(e.message));
+
+  // Not requested: the field is not sent, and a seal without it is fine.
+  const plain = await c.seal({ sha256: 'aa', label: 'x' });
+  assert.equal('runIdentity' in api.calls.at(-1).body, false);
+  assert.equal(plain.runIdentity, false);
+});

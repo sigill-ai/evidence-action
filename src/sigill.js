@@ -123,9 +123,10 @@ export class SigillClient {
   }
 
   /** Detached CAdES seal (timestamp embedded). Returns the .p7s bytes and ids. */
-  async seal({ sha256, sha512, label, certificate, pqc, qualified = false }) {
+  async seal({ sha256, sha512, label, certificate, pqc, qualified = false, runIdentity = false }) {
     const req = { hashHex: sha256, label, pqc: !!pqc };
     if (qualified) req.qualified = true;
+    if (runIdentity) req.runIdentity = true;
     if (pqc) req.hashHex512 = sha512;
     if (certificate) req.certificateId = certificate;
     const res = await this.post('/seal/sign-hash', req);
@@ -134,8 +135,13 @@ export class SigillClient {
     // Fail closed: a seal whose qualified timestamp could not be embedded is
     // not what was asked for, and must never be shipped as if it were.
     if (qualified && !isQualified) throw notQualified(label);
+    // The same for the run identity: an API that does not know the field seals without it and says nothing.
+    const hasRunIdentity = (res.headers.get('x-seal-run-identity') ?? '').toLowerCase() === 'true';
+    if (runIdentity && !hasRunIdentity) throw Object.assign(new Error(
+      `Sigill did not put the run identity into the seal for ${label ?? 'the file'}. No evidence file was written. Set run-identity: false, or use an api-url whose Sigill supports it.`), { code: 'no_run_identity' });
     return {
       qualified: isQualified,
+      runIdentity: hasRunIdentity,
       bytes: Buffer.from(await res.arrayBuffer()),
       evidenceId: res.headers.get('x-seal-operation-id'),
       certificateId: res.headers.get('x-seal-certificate-id'),

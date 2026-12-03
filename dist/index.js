@@ -23146,17 +23146,23 @@ var SigillClient = class {
     };
   }
   /** Detached CAdES seal (timestamp embedded). Returns the .p7s bytes and ids. */
-  async seal({ sha256, sha512, label, certificate, pqc, qualified = false }) {
+  async seal({ sha256, sha512, label, certificate, pqc, qualified = false, runIdentity = false }) {
     const req = { hashHex: sha256, label, pqc: !!pqc };
     if (qualified) req.qualified = true;
+    if (runIdentity) req.runIdentity = true;
     if (pqc) req.hashHex512 = sha512;
     if (certificate) req.certificateId = certificate;
     const res = await this.post("/seal/sign-hash", req);
     if (!res.ok) await fail(res);
     const isQualified = (res.headers.get("x-seal-qualified") ?? "").toLowerCase() === "true";
     if (qualified && !isQualified) throw notQualified(label);
+    const hasRunIdentity = (res.headers.get("x-seal-run-identity") ?? "").toLowerCase() === "true";
+    if (runIdentity && !hasRunIdentity) throw Object.assign(new Error(
+      `Sigill did not put the run identity into the seal for ${label ?? "the file"}. No evidence file was written. Set run-identity: false, or use an api-url whose Sigill supports it.`
+    ), { code: "no_run_identity" });
     return {
       qualified: isQualified,
+      runIdentity: hasRunIdentity,
       bytes: Buffer.from(await res.arrayBuffer()),
       evidenceId: res.headers.get("x-seal-operation-id"),
       certificateId: res.headers.get("x-seal-certificate-id"),
@@ -23221,6 +23227,8 @@ async function run() {
   const pqc = bool("pqc");
   if (pqc && mode !== "seal") throw new Error("pqc applies to seals: set mode: seal.");
   const qualified = bool("qualified");
+  const runIdentity = bool("run-identity");
+  if (runIdentity && mode !== "seal") throw new Error("run-identity applies to seals: set mode: seal.");
   const certificate = getInput("certificate").trim();
   const attachToRelease = bool("attach-to-release");
   const apiUrl = getInput("api-url") || "https://api.sigill.ai";
@@ -23236,17 +23244,17 @@ async function run() {
   for (const file of files) {
     const name = basename3(file);
     const { sha256, sha512 } = await hashFile(file, { sha512: pqc });
-    const out = mode === "seal" ? await client.seal({ sha256, sha512, label: name, certificate, pqc, qualified }) : await client.timestamp({ sha256, label: name, qualified });
+    const out = mode === "seal" ? await client.seal({ sha256, sha512, label: name, certificate, pqc, qualified, runIdentity }) : await client.timestamp({ sha256, label: name, qualified });
     const evidenceFile = `${file}.${mode === "seal" ? "p7s" : "tsr"}`;
     writeFileSync(evidenceFile, out.bytes);
     if (release) await attach(release, evidenceFile);
     const url = evidenceUrl(appUrl, mode, out.evidenceId);
-    results.push({ file, sha256, evidenceFile, evidenceId: out.evidenceId, url, certificateId: out.certificateId ?? null, pqc: !!out.pqc, qualified: !!out.qualified });
+    results.push({ file, sha256, evidenceFile, evidenceId: out.evidenceId, url, certificateId: out.certificateId ?? null, pqc: !!out.pqc, qualified: !!out.qualified, runIdentity: !!out.runIdentity });
     info(`\u2713 ${name} \u2192 ${basename3(evidenceFile)}${url ? `  ${url}` : ""}`);
   }
   setOutput("evidence", JSON.stringify(results));
   setOutput("evidence-files", results.map((r) => r.evidenceFile).join("\n"));
-  const kind = (mode === "seal" ? pqc ? "Seal (CAdES + ML-DSA-87)" : "Seal (CAdES)" : "Timestamp (RFC 3161)") + (qualified ? " \xB7 qualified timestamp (eIDAS)" : "");
+  const kind = (mode === "seal" ? pqc ? "Seal (CAdES + ML-DSA-87)" : "Seal (CAdES)" : "Timestamp (RFC 3161)") + (qualified ? " \xB7 qualified timestamp (eIDAS)" : "") + (runIdentity ? " \xB7 run identity in the seal" : "");
   await summary.addHeading("Sigill evidence", 3).addRaw(`${plural(results.length, "file")} \xB7 ${kind}${release ? " \xB7 attached to the release" : ""}. Only digests left the runner.`, true).addTable([
     [{ data: "File", header: true }, { data: "SHA-256", header: true }, { data: "Evidence", header: true }],
     ...results.map((r) => [

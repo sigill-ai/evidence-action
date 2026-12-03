@@ -53,6 +53,8 @@ async function run() {
   const pqc = bool('pqc');
   if (pqc && mode !== 'seal') throw new Error("pqc applies to seals: set mode: seal.");
   const qualified = bool('qualified');
+  const runIdentity = bool('run-identity');
+  if (runIdentity && mode !== 'seal') throw new Error("run-identity applies to seals: set mode: seal.");
   const certificate = core.getInput('certificate').trim();
   const attachToRelease = bool('attach-to-release');
   const apiUrl = core.getInput('api-url') || 'https://api.sigill.ai';
@@ -73,13 +75,13 @@ async function run() {
     const name = basename(file);
     const { sha256, sha512 } = await hashFile(file, { sha512: pqc });
     const out = mode === 'seal'
-      ? await client.seal({ sha256, sha512, label: name, certificate, pqc, qualified })
+      ? await client.seal({ sha256, sha512, label: name, certificate, pqc, qualified, runIdentity })
       : await client.timestamp({ sha256, label: name, qualified });
     const evidenceFile = `${file}.${mode === 'seal' ? 'p7s' : 'tsr'}`;
     writeFileSync(evidenceFile, out.bytes);
     if (release) await attach(release, evidenceFile);
     const url = evidenceUrl(appUrl, mode, out.evidenceId);
-    results.push({ file, sha256, evidenceFile, evidenceId: out.evidenceId, url, certificateId: out.certificateId ?? null, pqc: !!out.pqc, qualified: !!out.qualified });
+    results.push({ file, sha256, evidenceFile, evidenceId: out.evidenceId, url, certificateId: out.certificateId ?? null, pqc: !!out.pqc, qualified: !!out.qualified, runIdentity: !!out.runIdentity });
     core.info(`✓ ${name} → ${basename(evidenceFile)}${url ? `  ${url}` : ''}`);
   }
 
@@ -87,7 +89,8 @@ async function run() {
   core.setOutput('evidence-files', results.map(r => r.evidenceFile).join('\n'));
 
   const kind = (mode === 'seal' ? (pqc ? 'Seal (CAdES + ML-DSA-87)' : 'Seal (CAdES)') : 'Timestamp (RFC 3161)')
-    + (qualified ? ' · qualified timestamp (eIDAS)' : '');
+    + (qualified ? ' · qualified timestamp (eIDAS)' : '')
+    + (runIdentity ? ' · run identity in the seal' : '');
   await core.summary
     .addHeading('Sigill evidence', 3)
     .addRaw(`${plural(results.length, 'file')} · ${kind}${release ? ' · attached to the release' : ''}. Only digests left the runner.`, true)
