@@ -30,4 +30,5 @@ jobs:
           mode: seal
           pqc: true
           qualified: true
+          run-identity: true   # the seal names this repository, workflow and tag
           attach-to-release: true
